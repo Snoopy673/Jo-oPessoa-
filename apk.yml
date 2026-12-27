@@ -1,0 +1,82 @@
+name: APK
+on: [push, workflow_dispatch]
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: Montar e compilar
+        run: |
+          W=app/src/main/assets/www
+          mkdir -p $W app/src/main/java/br/jpa app/src/main/res/drawable
+          unzip -o projeto.zip -d $W
+          curl -fL https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js -o $W/js/three.min.js
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          EOF
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.5.2' }
+          android {
+            namespace 'br.jpa'
+            compileSdk 34
+            defaultConfig { applicationId 'br.jpa.gta2'; minSdk 26; targetSdk 34; versionCode 1; versionName '1.0' }
+          }
+          EOF
+          cat > app/src/main/res/drawable/icone.xml <<'EOF'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="#e8630f"/><corners android:radius="20dp"/></shape>
+          EOF
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <application android:label="GTA JPA 2" android:icon="@drawable/icone">
+              <activity android:name=".Main" android:exported="true" android:screenOrientation="sensorLandscape"
+                android:configChanges="orientation|screenSize|keyboardHidden"
+                android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+          cat > app/src/main/java/br/jpa/Main.java <<'EOF'
+          package br.jpa;
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.view.View;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          public class Main extends Activity {
+            private WebView w;
+            @Override protected void onCreate(Bundle b) {
+              super.onCreate(b);
+              w = new WebView(this);
+              WebSettings s = w.getSettings();
+              s.setJavaScriptEnabled(true);
+              s.setDomStorageEnabled(true);
+              s.setAllowFileAccess(true);
+              s.setAllowFileAccessFromFileURLs(true);
+              setContentView(w);
+              w.loadUrl("file:///android_asset/www/index.html");
+            }
+            @Override public void onWindowFocusChanged(boolean f) {
+              super.onWindowFocusChanged(f);
+              if (f) w.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+            }
+            @Override protected void onPause() { super.onPause(); w.onPause(); w.pauseTimers(); }
+            @Override protected void onResume() { super.onResume(); w.onResume(); w.resumeTimers(); }
+          }
+          EOF
+          gradle assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk GTA-JPA-2.apk
+      - name: Publicar APK
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh release create v${{ github.run_number }} GTA-JPA-2.apk --title "GTA JPA 2" --notes "Baixe o APK"
