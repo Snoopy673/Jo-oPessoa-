@@ -82,12 +82,16 @@ jobs:
           }
           EOF
 
-          cat > app/src/main/res/drawable/icone.xml <<'EOF'
+          if [ -f "$W/android/app/src/main/res/drawable/icone.xml" ]; then
+            cp "$W/android/app/src/main/res/drawable/icone.xml" app/src/main/res/drawable/icone.xml
+          else
+            cat > app/src/main/res/drawable/icone.xml <<'EOF'
           <shape xmlns:android="http://schemas.android.com/apk/res/android">
             <solid android:color="#e8630f"/>
             <corners android:radius="20dp"/>
           </shape>
           EOF
+          fi
 
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
